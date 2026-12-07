@@ -61,13 +61,9 @@ def ellipse_axes(voxel_grid):
 # data = numpy.random.rand(50, 50, 50)
 # data = tifffile.imread("SHAPE/particle_10.tiff")
 input_file = sys.argv[-2]  # File path is second-to-last argument
-voxel_size_m = float(sys.argv[-1])  # Voxel size is the last argument
-
-# Ensure voxel_size_m is positive and non-zero
-if voxel_size_m <= 0:
-    raise ValueError("Voxel size must be a positive, non-zero value.")
-# else:
-#     print("Voxel size [m]=", voxel_size_m)
+microns_per_voxel = float(sys.argv[-1])
+if not numpy.isfinite(microns_per_voxel) or microns_per_voxel <= 0:
+    raise ValueError("Voxel size in micrometres must be finite and positive.")
 
 data = numpy.load(input_file)
 
@@ -130,7 +126,7 @@ dim = cube.dimensions
 dim_min_ortho = numpy.amin([dim.x, dim.y, dim.z])
 # print('COMPARE WITH PREVIOUS RESULT:', dim_min_ortho)
 
-original_volume = numpy.sum(data)  # * voxel_size_m**3
+original_volume = numpy.sum(data)
 
 # Define voxel sizes for different qualities
 voxel_sizes = [1, dim_min / 100, dim_min / 30, dim_min / 10, dim_min / 3]
@@ -173,38 +169,15 @@ for quality in ["ORIGINAL", "100", "30", "10", "3"]:
     radius_offset = (original_volume / volume) ** (1 / 3)
 
     # Scale the mesh based on the voxel size and preserving the volume
-    voxel_size_mm = voxel_size_m * 1000
-    obj.scale = (voxel_size_mm * radius_offset, voxel_size_mm * radius_offset, voxel_size_mm * radius_offset)
+    obj.scale = (microns_per_voxel * radius_offset,) * 3
 
     # Export the mesh as an STL file
     output_path = f"{input_folder}/stl_{quality}/{particle_name}.stl"  # Set the output file path
     bpy.ops.wm.stl_export(filepath=output_path, export_selected_objects=True, apply_modifiers=True)
 
-# Set the grid as a level set
-grid.transform = vdb.createLinearTransform(voxelSize=1.0)
+# Keep the occupancy values and express world-space coordinates in micrometres.
+grid.transform = vdb.createLinearTransform(voxelSize=microns_per_voxel)
 
 # Write the grid to a VDB file
 output_path = f"{input_folder}/vdb/{particle_name}.vdb"
 vdb.write(output_path, grids=[grid])
-
-
-# Write the grid to a NPY file
-# bbox = grid.evalActiveVoxelBoundingBox()
-# output_path = f"{input_folder}/yade/{particle_name}.npy"
-# array = numpy.zeros([bbox[1][0] - bbox[0][0], bbox[1][1] - bbox[0][1], bbox[1][2] - bbox[0][2]])
-# grid.copyToArray(array)
-
-# numpy.save(output_path, array)
-# tifffile.imwrite(output_path[:-4] + ".tiff",
-#                  array.astype(numpy.uint16),
-#                  resolution=(1/voxel_size_m, 1/voxel_size_m),
-#                  resolutionunit='none',
-#                  metadata={
-#                     "unit": "m",
-#                     "spacing": voxel_size_m,  # For ImageJ, this sets the z-spacing if a stack
-#                     "axes": "ZYX"
-#                  }
-#                 )
-
-# output_path = f"{input_folder}/yade/voxel_size_m.txt"
-# numpy.savetxt(output_path, [voxel_size_m], fmt="%f")

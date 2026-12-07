@@ -22,6 +22,12 @@ def test_save_and_load_tiff_round_trip(tmp_path):
     loaded = sand_atlas.io.load_data(str(filename))
 
     assert np.array_equal(np.asarray(loaded), data)
+    with tifffile.TiffFile(filename) as tiff:
+        metadata = tiff.shaped_metadata[0]
+        assert metadata["unit"] == "µm"
+        assert metadata["spacing"] == 2.0
+        assert tiff.pages[0].tags["XResolution"].value == (1, 2)
+        assert tiff.pages[0].tags["YResolution"].value == (1, 2)
 
 
 @pytest.mark.unit

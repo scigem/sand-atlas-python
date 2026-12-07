@@ -32,11 +32,55 @@ streams one file for each requested particle. Clump quality numbers identify suc
 passes. Both level-set functions accept ``"vdb"`` and ``"yade"`` where the format is published.
 ``get_level_sets`` defaults to OpenVDB.
 
-An OpenVDB archive can contain occupancy grids. A simulation that expects a signed-distance
-field must convert occupancy to distance values. If Blender with OpenVDB support is available,
+STL vertex coordinates, multisphere centres and radii, and OpenVDB world-space coordinates
+are in micrometres (µm). The OpenVDB transform gives the physical voxel spacing. The
+grids contain occupancy values. A simulation that expects a signed-distance field must
+compute distances using that spacing. If Blender with OpenVDB support is available,
 ``vdb_to_npy particle_00001.vdb`` exports the active grid's values to
 ``particle_00001.npy`` in the working directory. The array retains the grid values and
-uses the lower active voxel as its origin.
+uses the lower active voxel as its origin. The NumPy array stores only the grid values.
+Keep the OpenVDB voxel spacing for use with that array.
+
+Use Sand Atlas particles in YADE
+-------------------------------
+
+Install the Python package with ``pip install "sand-atlas>=1.4.1"`` and download the particles
+from a Python environment with that package installed.
+
+.. code-block:: python
+
+   from sand_atlas import data
+
+   data.get_by_ids("hostun-0000005", 3, [1, 2])
+   data.get_clump("couscous-0000003", 1, 1)
+
+Start YADE in the same directory. Convert the mesh coordinates and all four clump columns
+from micrometres to metres.
+
+.. code-block:: python
+
+   import numpy as np
+   from yade import utils, ymport
+
+   micrometres_to_metres = 1e-6
+   for i, particle_id in enumerate([1, 2]):
+       O.bodies.append(ymport.stl(
+           f"hostun-0000005_3_{particle_id}.stl",
+           scale=micrometres_to_metres, shift=(i * 0.001, 0, 0), wire=False,
+       ))
+
+   spheres = np.loadtxt(
+       "couscous-0000003_clump_1_1.csv", delimiter=",", skiprows=1, ndmin=2,
+   ) * micrometres_to_metres
+   O.bodies.appendClumped([utils.sphere((x + 0.003, y, z), r) for x, y, z, r in spheres])
+
+For level-set work, download one OpenVDB file with
+``data.get_level_set("couscous-0000003", "vdb", 1)``. Compute a signed-distance field from
+occupancy using the OpenVDB voxel spacing converted to metres. Pass the spacing and
+distance values in metres to a YADE build with ``ENABLE_LS_DEM=ON``. See the
+`levelSetBody reference <https://yade-dev.gitlab.io/trunk/yade.utils.html#yade.utils.levelSetBody>`_
+and the
+`YADE level-set example <https://gitlab.com/yade-dev/trunk/-/blob/master/examples/levelSet/levelSetBody.py>`_.
 
 Regenerate clump CSVs
 ---------------------

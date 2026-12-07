@@ -247,7 +247,6 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
     """
     blender_script_path = sand_atlas.video.resolve_path_for_blender("blender_scripts/vdb.py")
 
-    voxel_size_m = microns_per_voxel * 1e-6
     if not os.path.exists(output_dir):
         os.mkdir({output_dir})
 
@@ -260,17 +259,9 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
     num_particles = numpy.amax(filtered_labelled_data)
     print(f"Found {num_particles} labels")
 
-    spacing = (voxel_size_m, voxel_size_m, voxel_size_m)
+    spacing = (microns_per_voxel,) * 3
     props = regionprops(filtered_labelled_data, spacing=spacing)
     print("Calculated region properties")
-
-    # # filter out small particles
-    # j = 0
-    # for i in tqdm(range(num_particles)):
-    #     if props[i].area > 100 * (voxel_size_m**3):
-    #         j += 1
-
-    # print(f"Only {j} particles are larger than 100 voxels")
 
     j = 0
 
@@ -288,8 +279,6 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
         outname = f"{output_dir}/npy/particle_{props[i].label:05}.npy"
         numpy.save(outname, this_particle)
 
-        # print(str(voxel_size_m))
-
         subprocess.run(
             [
                 "blender",
@@ -299,7 +288,7 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
                 blender_script_path,
                 "--",
                 outname,
-                str(voxel_size_m),  # Pass voxel_size as an argument
+                str(microns_per_voxel),
             ]
         )
 

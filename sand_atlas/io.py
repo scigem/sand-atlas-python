@@ -87,11 +87,11 @@ def save_data(data, filename, microns_per_voxel=None):
             tifffile.imwrite(
                 filename,
                 data,
-                resolution=(microns_per_voxel, microns_per_voxel),
+                resolution=(1.0 / microns_per_voxel,) * 2,
                 resolutionunit="none",
                 metadata={
                     "unit": "µm",
-                    "spacing": 1.0 / microns_per_voxel,  # For ImageJ, this sets the z-spacing if a stack
+                    "spacing": microns_per_voxel,
                     "axes": "ZYX",
                 },
             )
