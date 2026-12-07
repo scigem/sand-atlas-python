@@ -26,17 +26,19 @@ The download functions save files in the current directory by default and return
 from sand_atlas import data
 
 print(data.list())
-one_mesh = data.get_by_id("hostun-0000005", 3, 19)
-two_meshes = data.get_by_ids("hostun-0000005", 3, [19, 20], output_dir="meshes")
+one_mesh = data.get_by_id("hostun-0000005", 3, 1)
+two_meshes = data.get_by_ids("hostun-0000005", 3, [1, 2], output_dir="meshes")
 all_meshes = data.get_all("hostun-0000005", 3)
 
 one_clump = data.get_clump("couscous-0000003", 1, 1)
 all_clumps = data.get_clumps("couscous-0000003", 1)
+one_level_set = data.get_level_set("couscous-0000003", "vdb", 1)
 level_sets = data.get_level_sets("couscous-0000003")
 ```
 
-`get_by_ids` downloads one mesh ZIP and extracts only the requested STLs. `get_clump` downloads one
-CSV directly. `get_level_sets` saves the dataset's OpenVDB ZIP. Check the dataset page for available formats.
+Single-particle downloads use the `Particle ID` in the properties summary. The server streams each requested
+STL, clump CSV, or level set. A whole-set download is available through `get_all`, `get_clumps`, or
+`get_level_sets`. Level sets support `"vdb"` and `"yade"` where the format is published.
 See the [download and clump generation guide](https://scigem.github.io/sand-atlas-python/downloads.html)
 for file formats, units, and regeneration instructions.
 

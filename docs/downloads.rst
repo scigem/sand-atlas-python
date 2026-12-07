@@ -14,20 +14,23 @@ unnecessary for downloads.
    print(data.list())
 
    # One STL, selected STLs, or the full STL ZIP
-   one_mesh = data.get_by_id("hostun-0000005", 3, 19)
-   two_meshes = data.get_by_ids("hostun-0000005", 3, [19, 20], output_dir="meshes")
+   one_mesh = data.get_by_id("hostun-0000005", 3, 1)
+   two_meshes = data.get_by_ids("hostun-0000005", 3, [1, 2], output_dir="meshes")
    all_meshes = data.get_all("hostun-0000005", 3)
 
-   # One multisphere CSV, a full clump ZIP, or an OpenVDB ZIP
+   # One multisphere CSV or the full clump ZIP
    one_clump = data.get_clump("couscous-0000003", 1, 1)
    all_clumps = data.get_clumps("couscous-0000003", 1)
+   # One level set or the full level-set ZIP
+   one_level_set = data.get_level_set("couscous-0000003", "vdb", 1)
    level_sets = data.get_level_sets("couscous-0000003")
 
 Mesh qualities ``3``, ``10``, ``30``, and ``100`` refer to approximate resolution
 across the smallest grain dimension. ``ORIGINAL`` uses the source resolution.
-``get_by_id`` and ``get_by_ids`` extract the requested files from one ZIP per call.
-Clump quality numbers identify successive passes of the clump generator. Available formats
-and qualities depend on the dataset.
+Use the ``Particle ID`` in the properties summary for meshes, clumps, and level sets. The server
+streams one file for each requested particle. Clump quality numbers identify successive fitting
+passes. Both level-set functions accept ``"vdb"`` and ``"yade"`` where the format is published.
+``get_level_sets`` defaults to OpenVDB.
 
 An OpenVDB archive can contain occupancy grids. A simulation that expects a signed-distance
 field must convert occupancy to distance values. If Blender with OpenVDB support is available,
