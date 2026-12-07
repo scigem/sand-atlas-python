@@ -71,42 +71,24 @@ def test_binary_to_clump_saves_scaled_spheres(monkeypatch, tmp_path):
     image[1:3, 1:3, 1:3] = 1
     dt = np.zeros_like(image, dtype=float)
     dt[1, 1, 1] = 1.0
-    saved = {}
-
-    monkeypatch.setattr(multisphere, "tqdm", lambda iterable, **kwargs: iterable)
+    # A radius-one sphere centred at (1, 1, 1) covers seven voxels.
     monkeypatch.setattr(multisphere, "distanceField", lambda diff_img: dt)
     monkeypatch.setattr(multisphere, "peak_local_max", lambda *args, **kwargs: np.array([[1, 1, 1]]))
-    monkeypatch.setattr(
-        multisphere.np,
-        "savetxt",
-        lambda path, data, delimiter, header, comments: saved.update(
-            {
-                "path": path,
-                "data": data.copy(),
-                "delimiter": delimiter,
-                "header": header,
-                "comments": comments,
-            }
-        ),
-    )
 
-    multisphere.binary_to_clump(
-        image,
-        2.0,
-        str(tmp_path),
-        "particle_000001",
-        numpasses=1,
-        debug=False,
-        save_all_passes=True,
-    )
+    for pitch in (1.0, 2.7597):
+        multisphere.binary_to_clump(image, pitch, str(tmp_path), f"particle_{pitch}", save_all_passes=True)
+        path = tmp_path / "multisphere" / "quality_1" / f"particle_{pitch}.csv"
+        assert path.read_text().splitlines()[0] == "x (microns),y (microns),z (microns),radius (microns)"
+        sphere = np.loadtxt(path, delimiter=",", skiprows=1)
+        np.testing.assert_allclose(sphere, np.full(4, (8 / 7) ** (1 / 3) * pitch))
 
-    assert saved["path"].endswith("multisphere/quality_1/particle_000001.csv")
-    assert saved["data"].shape == (1, 4)
-    assert saved["data"][0, 3] > 0
-    assert saved["delimiter"] == ","
-    assert saved["header"] == "x (microns),y (microns),z (microns),radius (microns)"
-    assert saved["comments"] == ""
 
+@pytest.mark.parametrize("pitch", [0, -1, float("nan"), float("inf")])
+def test_binary_to_clump_rejects_invalid_voxel_size(monkeypatch, tmp_path, pitch):
+    multisphere = import_multisphere(monkeypatch)
+    with pytest.raises(ValueError, match="finite and positive"):
+        multisphere.binary_to_clump(np.ones((3, 3, 3)), pitch, str(tmp_path), "particle_000001")
+    assert not any(tmp_path.iterdir())
 
 @pytest.mark.unit
 def test_binary_to_clump_reports_when_no_spheres_are_found(monkeypatch, tmp_path, capsys):

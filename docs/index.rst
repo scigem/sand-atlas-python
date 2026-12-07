@@ -4,12 +4,13 @@
    contain the root `toctree` directive.
 
 Welcome to Sand Atlas's documentation!
-===================================
+=======================================
 
 `sand-atlas` is a python package for processing 3d volumetric data to build meshes for the Sand Atlas data repository. It contains the following modules:
 
 .. toctree::
 
+   downloads
    modules
 
 

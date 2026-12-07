@@ -20,6 +20,7 @@ dependencies = [
     "nbsphinx",
     "tifffile",
     "pynrrd",
+    "requests",
     "h5py",
     "spam",
     "tqdm",
@@ -46,7 +47,7 @@ sand_atlas_preflight = "sand_atlas.preflight:preflight_script"
 
 [project.urls]
 Homepage = "https://sand-atlas.scigem.com"
-Documentation = "https://github.com/scigem/sand-atlas-python/docs/index.html"
+Documentation = "https://scigem.github.io/sand-atlas-python/"
 Repository = "https://github.com/scigem/sand-atlas-python.git"
 
 [tool.black]

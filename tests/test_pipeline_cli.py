@@ -136,7 +136,8 @@ def test_vdb_to_npy_invokes_blender_with_expected_arguments(monkeypatch, import_
         lambda script_relative_path: f"/abs/{script_relative_path}",
     )
 
-    def fake_run(command):
+    def fake_run(command, *, check):
+        assert check is True
         recorded["command"] = command
         return subprocess.CompletedProcess(command, 0)
 
@@ -148,6 +149,8 @@ def test_vdb_to_npy_invokes_blender_with_expected_arguments(monkeypatch, import_
         "blender",
         "--background",
         "-noaudio",
+        "--python-exit-code",
+        "1",
         "--python",
         "/abs/blender_scripts/vdb_to_npy.py",
         "--",

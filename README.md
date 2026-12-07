@@ -5,15 +5,40 @@
 [Documentation here](https://scigem.github.io/sand-atlas-python/), or compile it yourself following the details below.
 
 ## Installation
-First, install `ffmpeg` and `blender` on your system. Both of these need to be available in your system path (so that running `ffmpeg` and `blender` in the command line works).
 
-This package can then be installed via `pip install sand-atlas`. If installing from github, try cloning and then running:
+```sh
+python -m pip install sand-atlas
 ```
-pip install -e .
-```
-If you make any changes to the source code, re-run those two lines to have your changes reflected in your installed package.
+
+To work with a local source checkout, run `python -m pip install -e .` from the checkout.
+Install Blender and FFmpeg when using the full dataset processing pipeline. You can download existing
+files and regenerate clump CSVs without those executables.
 
 ## Usage
+
+### Downloading particles from Python
+
+Use the full dataset slug from the [Sand Atlas catalogue](https://sand-atlas.scigem.com/all_sands.html).
+The download functions save files in the current directory by default and return their paths on success. Use
+`output_dir` to save them elsewhere. Downloading files requires neither Blender nor FFmpeg.
+
+```python
+from sand_atlas import data
+
+print(data.list())
+one_mesh = data.get_by_id("hostun-0000005", 3, 19)
+two_meshes = data.get_by_ids("hostun-0000005", 3, [19, 20], output_dir="meshes")
+all_meshes = data.get_all("hostun-0000005", 3)
+
+one_clump = data.get_clump("couscous-0000003", 1, 1)
+all_clumps = data.get_clumps("couscous-0000003", 1)
+level_sets = data.get_level_sets("couscous-0000003")
+```
+
+`get_by_ids` downloads one mesh ZIP and extracts only the requested STLs. `get_clump` downloads one
+CSV directly. `get_level_sets` saves the dataset's OpenVDB ZIP. Check the dataset page for available formats.
+See the [download and clump generation guide](https://scigem.github.io/sand-atlas-python/downloads.html)
+for file formats, units, and regeneration instructions.
 
 ### Processing particles
 If you are interested in reproducing a dataset that is available in the Sand Atlas, you can use the installed script `sand_atlas_process`, like so:
@@ -22,7 +47,7 @@ If you are interested in reproducing a dataset that is available in the Sand Atl
 sand_atlas_process <path_to_json_file> --label <path_to_labelled_image> --raw <path_to_raw_image>
 ```
 
-If you supply only the raw image, the script will attempt to label the image for you. If you supply the labelled image, the script will use that to generate the dataset. The `json` file contains the metadata for the dataset you are interested in. The `json` files for the datasets in the Sand Atlas are available [here](https://github.com/scigem/sand-atlas/tree/main/_data/sands).
+If you supply only the raw image, the script will attempt to label the image for you. If you supply the labelled image, the script will use that to generate the dataset. The `json` file contains the metadata for the dataset you are interested in. The `json` files for the datasets in the Sand Atlas are available [here](https://github.com/scigem/sand-atlas/tree/main/_data/json).
 
 ### VDB files
 VDB files are the industry standard for level set data. They can be viewed in recent versions of the open source software `blender`, via `Add -> Volume -> Import OpenVDB`. If you would like to use these files in a python environment that doesn't include the `pyopenvdb` package, you can use the `vdb_to_npy` script provided by the `sand_atlas` package to convert the VDB file to a numpy array:
@@ -34,24 +59,4 @@ This will produce a `.npy` file in the same directory where you run the script. 
 ```python
 import numpy as np
 data = np.load('path_to_npy_file.npy')
-```
-
-### Downloading particles from the python API
-You can query the server to get a list of all of the available types of particles with
-```
-import sand_atlas
-particles = sand_atlas.data.list()
-print(particles)
-```
-
-If you would like to download all of the particles with a particular mesh quality to the current working directory, you do this via
-```
-import sand_atlas
-sand_atlas.data.get_all('SAND-NAME', MESH-QUALITY)
-```
-
-If you would like to download a specific particle, you can do this via
-```
-import sand_atlas
-sand_atlas.data.get_by_id('SAND-NAME', MESH-QUALITY, PARTICLE-ID)
 ```

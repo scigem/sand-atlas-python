@@ -18,7 +18,7 @@ def labelled_image_to_multipheres(labelled_data, sand_type, microns_per_voxel, o
     Args:
         labelled_data: A 3D numpy array representing the labelled image.
         sand_type: The type of sand (not used in this function).
-        microns_per_voxel: The size of a voxel in microns (not used in this function).
+        microns_per_voxel: The size of a voxel in micrometres.
         output_dir: Directory to save the output files.
         debug: If True, will generate debug plots.
     """
@@ -59,7 +59,7 @@ def binary_to_clump(
     """
     Turn an image of a particle into a multisphere clump representation. Algorithm based on Felix Buchele's DEM10 presentation.
 
-    This function performs watershed transformation on the input image and returns a list of spheres at the centroids of the labels.
+    Sphere placement and volume matching are computed in voxel coordinates. Each saved CSV contains sphere centres and radii in micrometres.
 
         img (numpy.ndarray): A 3D numpy array representing the input image.
         microns_per_voxel (float): The size of each voxel in microns.
@@ -68,13 +68,14 @@ def binary_to_clump(
         numpasses (int, optional): The number of passes to perform. Defaults to 1.
         debug (bool, optional): Whether to display debugging plots. Defaults to False.
         save_all_passes (bool, optional): Whether to save all passes in a CSV file. Defaults to False.
-
-        tuple: A list of tuples containing the x, y, z coordinates and the distance transform value at each centroid, and the final projected image.
     """
+
+    if not np.isfinite(microns_per_voxel) or microns_per_voxel <= 0:
+        raise ValueError("microns_per_voxel must be finite and positive.")
 
     max_dim = max(img.shape)
     min_distance = max_dim // 4
-    true_volume = np.sum(img > 0) * microns_per_voxel**3
+    particle_voxels = np.count_nonzero(img > 0)
 
     # create an artificial image from the clump
     projected_img = np.zeros_like(img, dtype=np.uint8)
@@ -139,11 +140,10 @@ def binary_to_clump(
             to_save = np.array(clump)
 
             if to_save.shape[0] > 0:
-                # scale the final clump to have the same volume as the original image
-                clump_volume = np.sum(projected_img > 0) * microns_per_voxel**3
-                vol_scaling = (true_volume / clump_volume) ** (1 / 3)  # Scale factor to match the volume
-                to_save[:, :3] *= vol_scaling  # Scale the coordinates by the volume scaling factor
-                to_save[:, 3] *= vol_scaling  # Scale the radius by the volume scaling factor
+                # Match the volumes in voxels, then convert centres and radii to micrometres.
+                clump_voxels = np.count_nonzero(projected_img)
+                volume_scale = (particle_voxels / clump_voxels) ** (1 / 3)
+                to_save *= volume_scale * microns_per_voxel
 
                 np.savetxt(
                     f"{output_dir}/multisphere/quality_{i+1}/{filenamePrefix}.csv",

@@ -88,13 +88,9 @@ def filter_particles_touching_edges(labelled_data):
     """
     Remove particles that touch the image boundary and relabel the remaining particles sequentially.
 
-    Parameters:
-    labelled_data : numpy.ndarray
-        3D array where each voxel is labelled with an integer indicating the particle it belongs to.
-
-    Returns:
-    numpy.ndarray
-        A 3D array containing only particles that do not touch the image boundary, relabelled from 1..N.
+    :param numpy.ndarray labelled_data: A 3D array of integer particle labels.
+    :returns: The interior particles, with consecutive labels starting at 1.
+    :rtype: numpy.ndarray
     """
 
     filtered_data = numpy.zeros_like(labelled_data)
@@ -606,14 +602,18 @@ def vdb_to_npy():
     """
     sand_atlas.io.check_blender_command()
 
-    parser = argparse.ArgumentParser(description="Convert a vbd file to a numpy npy file.")
+    parser = argparse.ArgumentParser(description="Convert a VDB file to a NumPy .npy file.")
     parser.add_argument("vdb_filename", type=str, help="The path to the VDB file.")
 
     args = parser.parse_args()
 
     blender_script_path = sand_atlas.video.resolve_path_for_blender("blender_scripts/vdb_to_npy.py")
 
-    subprocess.run(["blender", "--background", "-noaudio", "--python", blender_script_path, "--", args.vdb_filename])
+    subprocess.run(
+        ["blender", "--background", "-noaudio", "--python-exit-code", "1", "--python", blender_script_path,
+         "--", args.vdb_filename],
+        check=True,
+    )
 
 
 def full_analysis(

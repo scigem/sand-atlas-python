@@ -12,6 +12,7 @@
 #
 import os
 import sys
+from importlib.metadata import version as package_version
 
 # sys.path.insert(0, os.path.abspath('../'))
 sys.path.insert(0, os.path.abspath("."))
@@ -24,7 +25,7 @@ copyright = "2024, Benjy Marks"
 author = "Benjy Marks, Ilija Vego"
 
 # The full version, including alpha/beta/rc tags
-release = "0.1"
+release = package_version("sand-atlas")
 
 
 # -- General configuration ---------------------------------------------------
@@ -40,6 +41,8 @@ extensions = [
     "nbsphinx",
     "sphinx.ext.mathjax",
 ]
+
+autodoc_mock_imports = ["spam"]
 
 nbsphinx_allow_errors = True
 nbsphinx_execute = "never"  # do not run notebooks
