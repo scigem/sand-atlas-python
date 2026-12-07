@@ -78,7 +78,7 @@ Load a Hostun level set directly
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The Hostun YADE archive contains signed-distance fields with their grid spacing.
-These dense grids use up to about 128 samples across the longest grain dimension.
+The dense YADE grids are downsampled and aligned with the particle’s principal inertia axes.
 Use OpenVDB for original-resolution occupancy. Download one YADE grain from a
 Python environment with Sand Atlas installed.
 
@@ -102,10 +102,12 @@ constructing the body.
    spacing = grain["spacing_um"].item() * 1e-6
    distance = grain["distance_um"] * 1e-6
    grid = RegularGrid(
-       min=tuple(-(n - 1) * spacing / 2 for n in distance.shape),
+       min=tuple(grain["origin_um"] * 1e-6),
        nGP=distance.shape, spacing=spacing,
    )
-   O.bodies.append(utils.levelSetBody(grid=grid, distField=distance.tolist()))
+   O.bodies.append(utils.levelSetBody(
+       grid=grid, distField=distance.tolist(), smearCoeff=2, nodesPath=1,
+   ))
 
 Regenerate clump CSVs
 ---------------------

@@ -1,8 +1,34 @@
 """Export particle occupancy as a signed distance field for YADE."""
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import affine_transform, center_of_mass, distance_transform_edt
 from skimage.measure import block_reduce
+
+
+def _align_principal_axes(solid):
+    coordinates = np.argwhere(solid)
+    center = coordinates.mean(axis=0)
+    centered = coordinates - center
+    moment = centered.T @ centered
+    inertia_diagonal = np.trace(moment) - np.diag(moment)
+    cross_terms = moment - np.diag(np.diag(moment))
+    if np.linalg.norm(cross_terms) <= 0.003 * np.linalg.norm(inertia_diagonal):
+        return solid
+
+    _, axes = np.linalg.eigh(moment)
+    # A proper rotation preserves handedness.
+    if np.linalg.det(axes) < 0:
+        axes[:, 0] *= -1
+
+    principal = centered @ axes
+    lower = np.floor(principal.min(axis=0)).astype(int)
+    upper = np.ceil(principal.max(axis=0)).astype(int)
+    rotated = affine_transform(
+        solid.astype(np.float32), axes, offset=center + axes @ lower,
+        output_shape=tuple(upper - lower + 1), order=1,
+    )
+    aligned = rotated >= 0.5
+    return aligned if aligned.any() else solid
 
 
 def save_yade_level_set(occupancy, microns_per_voxel, path):
@@ -23,15 +49,19 @@ def save_yade_level_set(occupancy, microns_per_voxel, path):
             microns_per_voxel *= binning
 
     # The exterior layer lets YADE interpolate the surface at the crop boundary.
-    solid = np.pad(solid, 1)
-    field = np.empty((), dtype=[("spacing_um", "<f8"), ("distance_um", "<f4", solid.shape)])
-    field["spacing_um"] = microns_per_voxel
-
+    solid = np.pad(_align_principal_axes(solid), 1)
     # Locate the surface halfway between neighbouring inside and outside voxel centres.
-    distances = field["distance_um"]
-    distances[:] = distance_transform_edt(~solid)
+    distances = distance_transform_edt(~solid).astype(np.float32)
     distances -= distance_transform_edt(solid)
     distances[solid] += 0.5
     distances[~solid] -= 0.5
     distances *= microns_per_voxel
+
+    origin = -microns_per_voxel * np.asarray(center_of_mass(solid))
+    field = np.empty((), dtype=[
+        ("spacing_um", "<f8"), ("origin_um", "<f8", (3,)), ("distance_um", "<f4", solid.shape),
+    ])
+    field["spacing_um"] = microns_per_voxel
+    field["origin_um"] = origin
+    field["distance_um"] = distances
     np.save(path, field, allow_pickle=False)
