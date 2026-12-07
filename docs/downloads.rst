@@ -74,13 +74,38 @@ from micrometres to metres.
    ) * micrometres_to_metres
    O.bodies.appendClumped([utils.sphere((x + 0.003, y, z), r) for x, y, z, r in spheres])
 
-For level-set work, download one OpenVDB file with
-``data.get_level_set("couscous-0000003", "vdb", 1)``. Compute a signed-distance field from
-occupancy using the OpenVDB voxel spacing converted to metres. Pass the spacing and
-distance values in metres to a YADE build with ``ENABLE_LS_DEM=ON``. See the
-`levelSetBody reference <https://yade-dev.gitlab.io/trunk/yade.utils.html#yade.utils.levelSetBody>`_
-and the
-`YADE level-set example <https://gitlab.com/yade-dev/trunk/-/blob/master/examples/levelSet/levelSetBody.py>`_.
+Load a Hostun level set directly
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Hostun YADE archive contains signed-distance fields with their grid spacing.
+These dense grids use up to about 128 samples across the longest grain dimension.
+Use OpenVDB for original-resolution occupancy. Download one YADE grain from a
+Python environment with Sand Atlas installed.
+
+.. code-block:: python
+
+   from sand_atlas import data
+
+   data.get_level_set("hostun-0000005", "yade", 1)
+
+Start YADE in the download directory with ``ENABLE_LS_DEM=ON``. The file stores
+both the distances and spacing in micrometres. Convert them to metres when
+constructing the body.
+
+.. code-block:: python
+
+   import numpy as np
+   from yade import utils
+   from yade.wrapper import RegularGrid
+
+   grain = np.load("hostun-0000005_level_set_1.npy", allow_pickle=False)
+   spacing = grain["spacing_um"].item() * 1e-6
+   distance = grain["distance_um"] * 1e-6
+   grid = RegularGrid(
+       min=tuple(-(n - 1) * spacing / 2 for n in distance.shape),
+       nGP=distance.shape, spacing=spacing,
+   )
+   O.bodies.append(utils.levelSetBody(grid=grid, distField=distance.tolist()))
 
 Regenerate clump CSVs
 ---------------------

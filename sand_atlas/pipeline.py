@@ -8,6 +8,7 @@ from skimage.measure import label, regionprops, regionprops_table
 from skimage.morphology import closing
 from skimage.filters import threshold_otsu, gaussian
 import sand_atlas.io
+from sand_atlas.level_sets import save_yade_level_set
 import sand_atlas.video
 import sand_atlas.particle
 import sand_atlas.clean
@@ -230,7 +231,7 @@ def safe_compactness(labelled_data, volumes=None, boundingBoxes=None, centresOfM
 
 def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_dir, debug=False):
     """
-    Converts labelled image data to 3D mesh files using Blender.
+    Exports labelled particles as STL meshes, OpenVDB occupancy and YADE distance fields.
 
     Parameters:
     labelled_data (numpy.ndarray): 3D array where each voxel is labelled with an integer indicating the particle it belongs to.
@@ -247,8 +248,7 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
     """
     blender_script_path = sand_atlas.video.resolve_path_for_blender("blender_scripts/vdb.py")
 
-    if not os.path.exists(output_dir):
-        os.mkdir({output_dir})
+    os.makedirs(output_dir, exist_ok=True)
 
     for subfolder in ["npy", "stl_3", "stl_10", "stl_30", "stl_100", "stl_ORIGINAL", "vdb", "yade"]:
         if not os.path.exists(f"{output_dir}/{subfolder}/"):
@@ -273,10 +273,12 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
         this_particle = crop == props[i].label
 
         this_particle = remove_disconnected_regions(this_particle)
+        particle_name = f"particle_{props[i].label:05}"
+        save_yade_level_set(this_particle, microns_per_voxel, f"{output_dir}/yade/{particle_name}.npy")
 
         this_particle = numpy.pad(this_particle, 1, mode="constant")
 
-        outname = f"{output_dir}/npy/particle_{props[i].label:05}.npy"
+        outname = f"{output_dir}/npy/{particle_name}.npy"
         numpy.save(outname, this_particle)
 
         subprocess.run(
