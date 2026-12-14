@@ -173,15 +173,21 @@ def autocorrelation_range(volume, debug=False):
     return spatial_correlation_length
 
 
+def _gradient_magnitude(volume):
+    # Sobel preserves the input dtype. Promote before filtering to retain signed gradients.
+    volume = np.asarray(volume, dtype=np.result_type(volume.dtype, np.float32))
+    gx = ndimage.sobel(volume, axis=0)
+    gy = ndimage.sobel(volume, axis=1)
+    gz = ndimage.sobel(volume, axis=2)
+    return np.sqrt(gx**2 + gy**2 + gz**2)
+
+
 def edge_density(volume, debug=False):
     """
     Compute the normalized count of edge-like voxels in a 3D volume.
     Uses gradient magnitude to approximate edges.
     """
-    gx = ndimage.sobel(volume, axis=0)
-    gy = ndimage.sobel(volume, axis=1)
-    gz = ndimage.sobel(volume, axis=2)
-    gmag = np.sqrt(gx**2 + gy**2 + gz**2)
+    gmag = _gradient_magnitude(volume)
     edges = gmag > np.percentile(gmag, 90)
     density = np.sum(edges) / volume.size
     if debug:
@@ -225,10 +231,7 @@ def gradient_std(volume, debug=False):
         Normalized gradient quality metric. LOWER values indicate better edge definition.
         Inverted so that good quality = low values, consistent with error-like metrics.
     """
-    gx = ndimage.sobel(volume, axis=0)
-    gy = ndimage.sobel(volume, axis=1)
-    gz = ndimage.sobel(volume, axis=2)
-    gmag = np.sqrt(gx**2 + gy**2 + gz**2)
+    gmag = _gradient_magnitude(volume)
 
     grad_std = np.std(gmag)
     grad_mean = np.mean(gmag)

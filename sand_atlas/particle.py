@@ -200,7 +200,8 @@ def compactness(lab, volumes=None, boundingBoxes=None, centresOfMass=None, gauss
             if surfaceArea <= 0 or not numpy.isfinite(surfaceArea):
                 compactness[label] = numpy.nan
                 continue
-            # compute psi
-            compactness[label] = 36 * numpy.pi * volumes[label] ** 2 / surfaceArea**3
+            # Convert the voxel count before squaring to avoid integer overflow.
+            volume = float(volumes[label])
+            compactness[label] = 36 * numpy.pi * volume**2 / surfaceArea**3
 
     return compactness

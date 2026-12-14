@@ -326,6 +326,21 @@ def remove_disconnected_regions(crop):
     return cleaned_crop
 
 
+def _validate_compactness(sphericity, compactness):
+    """Check the shared surface-area identity, skipping unsurfaced particles."""
+    expected = numpy.asarray(sphericity[1:], dtype=float) ** 3
+    actual = compactness[1:]
+    measured = ~numpy.isnan(expected) & ~numpy.isnan(actual)
+    # Both descriptors are stored as float32. An absolute tolerance could hide underflow to zero.
+    valid = numpy.isfinite(expected) & numpy.isfinite(actual) & numpy.isclose(actual, expected, rtol=1e-6, atol=0)
+    invalid = numpy.flatnonzero(measured & ~valid) + 1
+    if invalid.size:
+        raise ValueError(
+            f"Compactness differs from true sphericity cubed for {invalid.size} particle(s). "
+            f"First affected labels: {invalid[:10].tolist()}"
+        )
+
+
 def get_particle_properties(labelled_data, microns_per_voxel):
     """
     Calculate particle properties from labelled and raw image data.
@@ -408,7 +423,8 @@ def get_particle_properties(labelled_data, microns_per_voxel):
     )  # compactness
     print(" Done.")
 
-    output[:, 0] = (microns_per_voxel**3) * volumes[1:]  # volume
+    _validate_compactness(sphericity, compactness)
+    output[:, 0] = (float(microns_per_voxel)**3) * volumes[1:]  # volume
     output[:, 1] = 2 * microns_per_voxel * radii[1:]  # diameter
     output[:, 2:5] = 2 * microns_per_voxel * ellipse_axes[1:]  # major, middle, minor axes
     output[:, 5] = sphericity[1:]  # true_sphericity

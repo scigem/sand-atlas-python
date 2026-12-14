@@ -37,7 +37,7 @@ def test_get_particle_properties_excludes_edge_particles_from_summary(monkeypatc
     monkeypatch.setattr(pipeline.spam.label, "trueSphericity", lambda lab, **kwargs: np.array([0, 0.8], dtype=float))
     monkeypatch.setattr(pipeline.spam.label, "convexVolume", lambda lab, **kwargs: np.array([0, 10], dtype=float))
     monkeypatch.setattr(
-        pipeline.sand_atlas.particle, "compactness", lambda lab, **kwargs: np.array([0, 0.7], dtype=float)
+        pipeline.sand_atlas.particle, "compactness", lambda lab, **kwargs: np.array([0, 0.8**3], dtype=float)
     )
 
     labelled_data = np.zeros((5, 5, 5), dtype=int)
@@ -100,7 +100,7 @@ def test_get_particle_properties_handles_degenerate_sphericity_particles(monkeyp
     monkeypatch.setattr(pipeline.spam.label, "trueSphericity", fake_true_sphericity)
     monkeypatch.setattr(pipeline.spam.label, "convexVolume", lambda lab, **kwargs: np.array([0, 10, 30], dtype=float))
     monkeypatch.setattr(
-        pipeline.sand_atlas.particle, "compactness", lambda lab, **kwargs: np.array([0, 0.7, 0.8], dtype=float)
+        pipeline.sand_atlas.particle, "compactness", lambda lab, **kwargs: np.array([0, 0.75**3, 0.8], dtype=float)
     )
 
     labelled_data = np.zeros((8, 8, 8), dtype=int)
@@ -134,7 +134,7 @@ def test_get_particle_properties_handles_degenerate_compactness_particles(monkey
         if max_label > 1:
             raise ValueError("Surface level must be within volume data range.")
         if np.count_nonzero(lab == 1) == 8:
-            return np.array([0, 0.7], dtype=float)
+            return np.array([0, 0.75**3], dtype=float)
         raise ValueError("Surface level must be within volume data range.")
 
     monkeypatch.setattr(pipeline.sand_atlas.particle, "compactness", fake_compactness)
@@ -145,5 +145,14 @@ def test_get_particle_properties_handles_degenerate_compactness_particles(monkey
 
     df = pipeline.get_particle_properties(labelled_data, microns_per_voxel=1.0)
 
-    assert df.loc[1, "Compactness (-)"] == 0.7
+    assert df.loc[1, "Compactness (-)"] == 0.75**3
     assert np.isnan(df.loc[2, "Compactness (-)"])
+
+
+@pytest.mark.unit
+def test_validate_compactness_rejects_wrapped_values(import_with_fake_spam):
+    pipeline = import_with_fake_spam()
+    sphericity = np.array([0, 0.8, 0.001, np.nan], dtype=np.float32)
+    values = np.array([0, 0.8**3, 0, np.nan], dtype=np.float32)
+    with pytest.raises(ValueError, match=r"labels: \[2\]"):
+        pipeline._validate_compactness(sphericity, values)

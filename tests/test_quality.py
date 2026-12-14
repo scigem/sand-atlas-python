@@ -137,3 +137,10 @@ def test_local_solid_fraction_std_aggregates_subvolume_measurements(monkeypatch,
 
     assert result > 0
     assert "Local Solid Fraction Std =" in capsys.readouterr().out
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("metric", [quality.edge_density, quality.gradient_std])
+def test_integer_sobel_metrics_match_float_input(metric):
+    volume = np.random.default_rng(42).integers(0, 4096, size=(16, 16, 16), dtype=np.uint16)
+    assert metric(volume) == pytest.approx(metric(volume.astype(float)), rel=1e-5)

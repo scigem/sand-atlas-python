@@ -114,7 +114,18 @@ def test_convex_volume_collects_pool_results_in_label_order(monkeypatch, import_
 
 
 @pytest.mark.unit
-def test_compactness_computes_value_for_labels_with_nonzero_centres(monkeypatch, import_with_fake_spam):
+@pytest.mark.parametrize(
+    ("volume", "dtype", "surface_area"),
+    [
+        (8, float, 12.0),
+        (65_535, np.uint32, 14_000.0),
+        (65_536, np.uint32, 14_000.0),
+        (100_000, np.uint32, 14_000.0),  # Squaring this count overflows uint32.
+    ],
+)
+def test_compactness_computes_value_for_labels_with_nonzero_centres(
+    monkeypatch, import_with_fake_spam, volume, dtype, surface_area
+):
     particle = import_with_fake_spam(
         "sand_atlas.particle",
         spam_overrides={
@@ -128,17 +139,17 @@ def test_compactness_computes_value_for_labels_with_nonzero_centres(monkeypatch,
         "marching_cubes",
         lambda volume, level: (np.array([[0.0, 0.0, 0.0]]), np.array([[0, 0, 0]]), None, None),
     )
-    monkeypatch.setattr(particle.skimage.measure, "mesh_surface_area", lambda verts, faces: 12.0)
+    monkeypatch.setattr(particle.skimage.measure, "mesh_surface_area", lambda verts, faces: surface_area)
 
     lab = np.zeros((4, 4, 4), dtype=np.uint32)
     lab[1:3, 1:3, 1:3] = 1
     lab[0, 0, 0] = 2
-    volumes = np.array([0.0, 8.0, 1.0], dtype=float)
+    volumes = np.array([0, volume, 1], dtype=dtype)
     centres = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]])
 
     compactness = particle.compactness(lab, volumes=volumes, boundingBoxes="boxes", centresOfMass=centres)
 
-    expected = 36 * np.pi * volumes[1] ** 2 / 12.0**3
+    expected = 36 * np.pi * volume**2 / surface_area**3
     assert compactness[1] == pytest.approx(expected)
     assert compactness[2] == 0.0
 
