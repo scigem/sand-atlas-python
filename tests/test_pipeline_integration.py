@@ -24,7 +24,7 @@ def test_full_analysis_generates_label_and_outputs_artifacts(monkeypatch, tmp_pa
     monkeypatch.setattr(
         pipeline,
         "label_binary_data",
-        lambda binary_data: events.append("label_binary_data") or generated_label,
+        lambda binary_data, minimum_voxels: events.append(("label_binary_data", minimum_voxels)) or generated_label,
     )
 
     def fake_save_data(data, filename, microns_per_voxel=None):
@@ -63,7 +63,7 @@ def test_full_analysis_generates_label_and_outputs_artifacts(monkeypatch, tmp_pa
     assert "output/sample/upload/sample-labelled.tif" in saved_paths
     assert "output/sample/upload/sample-raw.tif" in saved_paths
     assert "gray_to_bw" in events
-    assert "label_binary_data" in events
+    assert ("label_binary_data", 100) in events
     assert ("mesh", "sample", 2.0, "output/sample", 1) in events
     assert ("zips", "output/sample", "output/sample/upload/") in events
     assert ("video", "output/sample/stl_ORIGINAL", "output/sample/upload/") in events
@@ -126,3 +126,33 @@ def test_full_analysis_uses_existing_label_and_skips_raw_save(monkeypatch, tmp_p
     assert "output/sample/upload/sample-labelled.tif" in saved_paths
     assert "output/sample/upload/sample-raw.tif" not in saved_paths
     assert events == ["mesh", "zips", "video"]
+
+
+@pytest.mark.integration
+def test_configured_size_filter_aligns_upload_mesh_and_summary(monkeypatch, tmp_path, import_with_fake_spam):
+    pipeline = import_with_fake_spam()
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sample.json").write_text('{"microns_per_pixel": 15, "minimum_voxels": 8}')
+    (tmp_path / "labels.tif").touch()
+    labels = np.zeros((8, 8, 8), dtype=int)
+    labels[1, 1, 1] = 1
+    labels[2:4, 2:4, 2:4] = 4
+    io = pipeline.sand_atlas.io
+    outputs = {}
+    monkeypatch.setattr(io, "check_blender_command", lambda: None)
+    monkeypatch.setattr(io, "check_ffmpeg_command", lambda: None)
+    monkeypatch.setattr(io, "load_data", lambda path: labels)
+    monkeypatch.setattr(io, "save_data", lambda data, *a, **kw: outputs.update(upload=data))
+    monkeypatch.setattr(io, "make_zips", lambda *a: None)
+    monkeypatch.setattr(pipeline.sand_atlas.video, "make_website_video", lambda *a: None)
+    monkeypatch.setattr(pipeline, "labelled_image_to_mesh", lambda data, *a, **kw: outputs.update(mesh=data))
+
+    def properties(data, size):
+        outputs["summary"] = data
+        return pd.DataFrame()
+
+    monkeypatch.setattr(pipeline, "get_particle_properties", properties)
+    pipeline.full_analysis("sample.json", labelled_data_filename="labels.tif")
+    assert set(outputs) == {"upload", "mesh", "summary"}
+    for data in outputs.values():
+        assert np.array_equal(data, labels == 4)

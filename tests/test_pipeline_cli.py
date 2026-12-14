@@ -44,6 +44,7 @@ def test_full_analysis_script_delegates_with_parsed_arguments(monkeypatch, impor
             threshold=42,
             blur=1.5,
             binning=3,
+            minimum_voxels=27,
         ),
     )
     monkeypatch.setattr(
@@ -61,6 +62,7 @@ def test_full_analysis_script_delegates_with_parsed_arguments(monkeypatch, impor
         "threshold": 42,
         "blur": 1.5,
         "binning": 3,
+        "minimum_voxels": 27,
     }
 
 
@@ -78,6 +80,7 @@ def test_properties_script_writes_output_csv(monkeypatch, tmp_path, import_with_
             json=str(sample_metadata_json),
             label=str(label_path),
             binning=None,
+            minimum_voxels=None,
             output=str(output_path),
         ),
     )
@@ -85,7 +88,7 @@ def test_properties_script_writes_output_csv(monkeypatch, tmp_path, import_with_
     monkeypatch.setattr(
         pipeline,
         "get_particle_properties",
-        lambda labelled_data, microns_per_voxel: pd.DataFrame({"Volume (µm³)": [12.5]}, index=[1]),
+        lambda labelled_data, microns_per_voxel, minimum_voxels: pd.DataFrame({"Volume (µm³)": [12.5]}, index=[1]),
     )
 
     pipeline.properties_script()
@@ -156,3 +159,21 @@ def test_vdb_to_npy_invokes_blender_with_expected_arguments(monkeypatch, import_
         "--",
         "sample.vdb",
     ]
+
+
+@pytest.mark.feature
+@pytest.mark.parametrize("options, expected", [([], 1000), (["--minimum-voxels", "1"], 1)])
+def test_properties_minimum_precedence(monkeypatch, tmp_path, import_with_fake_spam, options, expected):
+    pipeline = import_with_fake_spam()
+    path = tmp_path / "metadata.json"
+    path.write_text('{"microns_per_pixel": 15, "minimum_voxels": 1000}')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["sand_atlas_properties", str(path), "labels.tif", *options])
+    monkeypatch.setattr(pipeline.sand_atlas.io, "load_data", lambda _: np.ones((3, 3, 3), dtype=int))
+
+    def properties(labels, size, minimum_voxels):
+        assert minimum_voxels == expected
+        return pd.DataFrame()
+
+    monkeypatch.setattr(pipeline, "get_particle_properties", properties)
+    pipeline.properties_script()

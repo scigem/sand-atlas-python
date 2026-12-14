@@ -43,57 +43,66 @@ def gray_to_bw(data, threshold=None, blur=None):
     return binary
 
 
+def _minimum_voxels(metadata, override):
+    """An explicit CLI or Python argument takes precedence over the dataset setting."""
+    value = metadata.get("minimum_voxels") if override is None else override
+    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, numpy.integer)) or value < 1):
+        raise ValueError("minimum_voxels must be a positive integer")
+    return value
+
+
+def _add_minimum_voxels(parser):
+    parser.add_argument(
+        "--minimum-voxels",
+        type=int,
+        default=None,
+        help="Minimum particle size in voxels after binning (inclusive). Overrides JSON minimum_voxels.",
+    )
+
+
 def label_binary_data(binary_data, minimum_voxels=100):
     """
     Labels connected components in a binary data array.
 
     This function takes a binary data array, performs a morphological closing operation
     using a 3x3x3 structuring element, and then labels the connected components in the
-    closed binary data. Labelled areas smaller than 100 voxels are then removed and the
+    closed binary data. Labelled areas smaller than minimum_voxels are then removed and the
     array is relabelled sequentially.
 
     Parameters:
     binary_data (numpy.ndarray): A 3D binary data array where the connected components are to be labeled.
+    minimum_voxels (int): Minimum number of voxels to retain a particle, inclusive.
 
     Returns:
     numpy.ndarray: A 3D array with the same shape as `binary_data`, where each connected component is assigned a unique integer label.
     """
 
+    _minimum_voxels({}, minimum_voxels)
     cube = numpy.ones((3, 3, 3), dtype="uint8")
     closed = closing(binary_data, cube)
 
     labelled = label(closed)
     print(f"Labelled {labelled.max()} regions. Filtering out regions less than {minimum_voxels} voxels.")
 
-    # Step 2: Count the size of each label
-    label_sizes = numpy.bincount(labelled.ravel())
-
-    # Step 3: Create a mask to remove small labels
-    large_labels = numpy.where(label_sizes >= minimum_voxels)[0]
-
-    # Step 4: Create a mask of the valid labels
-    filtered_image = numpy.isin(labelled, large_labels.astype(int)) * labelled
-    filtered_image = filtered_image.astype(int)
-
-    unique_labels = numpy.unique(filtered_image)
-
-    relabelled = numpy.zeros_like(labelled)
-    for i in range(1, len(unique_labels)):  # skip 0
-        relabelled[filtered_image == unique_labels[i]] = i
-    print(f"Relabelled image with {relabelled.max()} labels.")
-
-    return relabelled
+    sizes = numpy.bincount(labelled.ravel())
+    keep = sizes >= minimum_voxels
+    keep[0] = False
+    mapping = numpy.cumsum(keep, dtype=labelled.dtype)
+    mapping[~keep] = 0
+    return mapping[labelled]
 
 
-def filter_particles_touching_edges(labelled_data):
+def filter_particles_touching_edges(labelled_data, minimum_voxels=1):
     """
     Remove particles that touch the image boundary and relabel the remaining particles sequentially.
 
     :param numpy.ndarray labelled_data: A 3D array of integer particle labels.
+    :param int minimum_voxels: Keep labels with at least this many voxels.
     :returns: The interior particles, with consecutive labels starting at 1.
     :rtype: numpy.ndarray
     """
 
+    _minimum_voxels({}, minimum_voxels)
     filtered_data = numpy.zeros_like(labelled_data)
     props = regionprops(labelled_data)
     nx, ny, nz = labelled_data.shape
@@ -105,13 +114,16 @@ def filter_particles_touching_edges(labelled_data):
         if x_min == 0 or y_min == 0 or z_min == 0 or x_max == nx or y_max == ny or z_max == nz:
             continue
 
+        if minimum_voxels > 1 and prop.num_pixels < minimum_voxels:
+            continue
+
         crop = labelled_data[x_min:x_max, y_min:y_max, z_min:z_max]
         filtered_crop = filtered_data[x_min:x_max, y_min:y_max, z_min:z_max]
         filtered_crop[crop == prop.label] = next_label
         next_label += 1
 
     num_remaining = next_label - 1
-    print(f"Filtered out {len(props) - num_remaining} edge-touching particles. {num_remaining} labels remain.")
+    print(f"Removed {len(props) - num_remaining} edge or undersized labels. {num_remaining} labels remain.")
     return filtered_data
 
 
@@ -229,7 +241,7 @@ def safe_compactness(labelled_data, volumes=None, boundingBoxes=None, centresOfM
     return compactness
 
 
-def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_dir, debug=False):
+def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_dir, debug=False, minimum_voxels=1):
     """
     Exports labelled particles as STL meshes, OpenVDB occupancy and YADE distance fields.
 
@@ -239,6 +251,7 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
     microns_per_voxel (float): Size of each voxel in microns.
     output_dir (str): Directory where output files will be saved.
     debug (bool, optional): If True, enables debug mode. Default is False.
+    minimum_voxels (int): Minimum number of voxels to retain a particle, inclusive.
 
     Returns:
     None
@@ -254,7 +267,7 @@ def labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_d
         if not os.path.exists(f"{output_dir}/{subfolder}/"):
             os.mkdir(f"{output_dir}/{subfolder}/")
 
-    filtered_labelled_data = filter_particles_touching_edges(labelled_data)
+    filtered_labelled_data = filter_particles_touching_edges(labelled_data, minimum_voxels)
 
     num_particles = numpy.amax(filtered_labelled_data)
     print(f"Found {num_particles} labels")
@@ -341,13 +354,14 @@ def _validate_compactness(sphericity, compactness):
         )
 
 
-def get_particle_properties(labelled_data, microns_per_voxel):
+def get_particle_properties(labelled_data, microns_per_voxel, minimum_voxels=1):
     """
     Calculate particle properties from labelled and raw image data.
 
     Parameters:
     labelled_data (ndarray): The labelled image data where each particle is assigned a unique label.
     microns_per_voxel (float): The size of each voxel in microns.
+    minimum_voxels (int): Minimum number of voxels to retain a particle, inclusive.
 
     Returns:
     DataFrame: A pandas DataFrame containing the calculated properties for each particle:
@@ -374,7 +388,7 @@ def get_particle_properties(labelled_data, microns_per_voxel):
         "Compactness (-)",
     ]
 
-    filtered_labelled_data = filter_particles_touching_edges(labelled_data)
+    filtered_labelled_data = filter_particles_touching_edges(labelled_data, minimum_voxels)
     num_particles = numpy.amax(filtered_labelled_data)
 
     if num_particles == 0:
@@ -512,6 +526,7 @@ def full_analysis_script():
     parser.add_argument("--label", type=str, help="The path to the file containing the labelled data.", default=None)
     parser.add_argument("--threshold", type=int, help="The threshold value to use.", default=None)
     parser.add_argument("--blur", type=float, help="The sigma value for Gaussian blur.", default=None)
+    _add_minimum_voxels(parser)
     parser.add_argument("--binning", type=int, help="The binning factor to use.", default=None)
 
     args = parser.parse_args()
@@ -527,6 +542,7 @@ def full_analysis_script():
         threshold=args.threshold,
         blur=args.blur,
         binning=args.binning,
+        minimum_voxels=args.minimum_voxels,
     )
 
 
@@ -560,6 +576,7 @@ def properties_script():
     parser.add_argument("json", type=str, help="The path to the json file containing the description of the data.")
     parser.add_argument("label", type=str, help="The path to the file containing the labelled data.", default=None)
     # parser.add_argument("--raw", type=str, help="The path to the file containing the raw data.", default=None)
+    _add_minimum_voxels(parser)
     parser.add_argument("--binning", type=int, help="The binning factor to use.", default=None)
     parser.add_argument("--output", type=str, help="The path to the output file.", default="summary.csv")
 
@@ -574,6 +591,7 @@ def properties_script():
         if args.binning is not None:
             microns_per_voxel *= float(args.binning)
 
+    minimum_voxels = _minimum_voxels(json_data, args.minimum_voxels)
     label_data = sand_atlas.io.load_data(args.label)
     label_data = spam.label.label.makeLabelsSequential(label_data)
 
@@ -586,7 +604,7 @@ def properties_script():
     # else:
     #     raw_data = None
 
-    df = get_particle_properties(label_data, microns_per_voxel)
+    df = get_particle_properties(label_data, microns_per_voxel, minimum_voxels=minimum_voxels or 1)
     # df.to_csv(f"{json_data["URI"]}-summary.csv", index_label="Particle ID")
     df.to_csv(args.output, index_label="Particle ID")
 
@@ -624,7 +642,13 @@ def vdb_to_npy():
 
 
 def full_analysis(
-    json_filename, raw_data_filename=None, labelled_data_filename=None, threshold=None, blur=None, binning=None
+    json_filename,
+    raw_data_filename=None,
+    labelled_data_filename=None,
+    threshold=None,
+    blur=None,
+    binning=None,
+    minimum_voxels=None,
 ):
     """
     Perform a full analysis of sand particle data.
@@ -644,6 +668,8 @@ def full_analysis(
         Threshold value for converting grayscale images to binary images. Used if labelled data needs to be generated.
     blur : float, optional
         Blur value for preprocessing the raw data before thresholding. Used if labelled data needs to be generated.
+    minimum_voxels : int, optional
+        Minimum label size after binning. Overrides the dataset metadata.
     binning : int, optional
         Binning factor to downsample the data. If provided, the data will be downsampled by this factor.
 
@@ -664,7 +690,11 @@ def full_analysis(
         if binning is not None:
             microns_per_voxel *= float(binning)
 
+    minimum_voxels = _minimum_voxels(json_data, minimum_voxels)
     output_dir = f"output/{sand_type}"
+    if minimum_voxels is not None:
+        # Keep cached labels, CSVs and mesh archives from different cutoffs separate.
+        output_dir += f"/min-{minimum_voxels}"
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
     if not os.path.exists(f"{output_dir}/upload"):
@@ -690,7 +720,14 @@ def full_analysis(
         if raw_data is None:
             raise ValueError("Raw data is required to generate labelled data.")
         binary_data = gray_to_bw(raw_data, threshold, blur)
-        labelled_data = label_binary_data(binary_data)
+        labelled_data = label_binary_data(binary_data, minimum_voxels=minimum_voxels or 100)
+
+    if minimum_voxels is not None:
+        # Keep exported image IDs aligned with both the mesh and property pipelines.
+        labelled_data = filter_particles_touching_edges(labelled_data, minimum_voxels)
+        if not numpy.any(labelled_data):
+            raise ValueError("No interior particles meet the minimum voxel count")
+    if not os.path.exists(labelled_data_filename):
         sand_atlas.io.save_data(labelled_data, labelled_data_filename, microns_per_voxel=microns_per_voxel)
 
     labelled_image_to_mesh(labelled_data, sand_type, microns_per_voxel, output_dir, debug=False)

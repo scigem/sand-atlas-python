@@ -16,6 +16,26 @@ files and regenerate clump CSVs without those executables.
 
 ## Usage
 
+### Minimum particle volume
+
+Set `"minimum_voxels": 1000` in a dataset's JSON file or override it on either command line.
+
+```sh
+sand_atlas_properties sample.json labelled.tif --minimum-voxels 1000 --output summary.csv
+sand_atlas_process sample.json --label labelled.tif --minimum-voxels 1000
+```
+
+The cutoff is inclusive and counts voxels after binning. At 15 µm per voxel, 1,000 voxels
+represent 3,375,000 µm³. Use 1 to keep every nonempty interior label. Without a setting,
+new binary segmentations retain the 100-voxel default and existing labels have no size cutoff.
+Edge-touching particles are still excluded from measurements and meshes.
+
+With a configured cutoff, full processing writes to `output/<sample>/min-<minimum_voxels>/`
+to keep cached results separate. The exported label image, meshes and CSV use consecutive
+IDs in ascending source-label order. Keep the original input for runs with a lower cutoff.
+Python callers can pass `minimum_voxels` to `full_analysis`, `get_particle_properties`,
+`labelled_image_to_mesh` or `label_binary_data`.
+
 ### Downloading particles from Python
 
 Use the full dataset slug from the [Sand Atlas catalogue](https://sand-atlas.scigem.com/all_sands.html).

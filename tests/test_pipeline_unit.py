@@ -87,3 +87,26 @@ def test_safe_compactness_reraises_unrelated_value_errors(import_with_fake_spam)
 
     with pytest.raises(ValueError, match="different failure"):
         pipeline.safe_compactness(labelled)
+
+
+@pytest.mark.unit
+def test_minimum_keeps_exact_cutoff_and_relabels_in_source_order(import_with_fake_spam):
+    pipeline = import_with_fake_spam()
+    labels = np.zeros((10, 10, 10), dtype=np.uint16)
+    labels[1, 1, 1:4] = 2
+    labels[3, 3, 1:5] = 19
+    labels[5, 5, 1:6] = 7
+    labels[0, 7, 1:6] = 8
+    filtered = pipeline.filter_particles_touching_edges(labels, minimum_voxels=4)
+    assert np.all(filtered[labels == 7] == 1)
+    assert np.all(filtered[labels == 19] == 2)
+    assert np.count_nonzero(filtered) == 9
+    assert pipeline.get_particle_properties(labels, 1.0, minimum_voxels=6).empty
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [-1, 0, True, 1.5, "100"])
+def test_invalid_minimum_voxels(import_with_fake_spam, value):
+    pipeline = import_with_fake_spam()
+    with pytest.raises(ValueError, match="positive integer"):
+        pipeline._minimum_voxels({"minimum_voxels": value}, None)
